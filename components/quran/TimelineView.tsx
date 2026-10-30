@@ -1,5 +1,6 @@
 'use client';
 
+import QuranBackButton from '@/components/quran/QuranBackButton';
 import { useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -42,12 +43,8 @@ export default function TimelineView({
 
       {/* Header */}
       <header className="sticky top-0 z-40 bg-[var(--q-bg)]/80 backdrop-blur-xl border-b border-[var(--q-border)] shadow-sm">
-        <div className="max-w-md md:max-w-2xl mx-auto px-4 py-4 flex items-center">
-          <Link href={backLink} className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--q-text)] hover:bg-[var(--q-card-hover)] transition-colors mr-3 active:scale-95">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
-            </svg>
-          </Link>
+        <div className="max-w-md md:max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
+          <QuranBackButton href={backLink} label="Back to Discover" />
           <div>
             <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-[var(--q-text)] to-[var(--q-text-muted)] tracking-tight">{title}</h1>
             <p className="text-[10px] font-bold text-[var(--q-accent)] mt-0.5 uppercase tracking-widest">{subtitle}</p>

@@ -47,9 +47,9 @@ export default function QuranBottomNav() {
   ];
 
   return (
-    <div className="fixed bottom-0 left-0 w-full z-50 bg-[var(--q-bg)]/85 backdrop-blur-2xl border-t border-[var(--q-border)] pb-[env(safe-area-inset-bottom)]">
+    <div className="shrink-0 w-full z-50 bg-[var(--q-bg)] border-t border-[var(--q-border)] pb-[env(safe-area-inset-bottom)]">
       <div className="max-w-md mx-auto">
-        <nav className="px-6 py-3 flex items-center justify-between">
+        <nav aria-label="Quran navigation" className="px-2 py-2 grid grid-cols-5 gap-1">
           {tabs.map((tab) => {
             // Determine active state manually if provided, otherwise exact match
             const isActive = tab.isActive !== undefined ? tab.isActive : pathname === tab.href;
@@ -58,13 +58,15 @@ export default function QuranBottomNav() {
               <Link 
                 key={tab.id}
                 href={tab.href}
-                className={`flex items-center justify-center transition-all duration-300 rounded-full h-10 ${
-                  isActive ? 'bg-white/15 px-5 shadow-sm' : 'w-10 hover:bg-[var(--q-border)]'
+                aria-label={tab.label}
+                aria-current={isActive ? 'page' : undefined}
+                className={`min-w-0 flex items-center justify-center rounded-xl min-h-12 px-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--q-accent)] ${
+                  isActive ? 'bg-[var(--q-card)] text-[var(--q-text)]' : 'text-[var(--q-text-muted)] hover:bg-[var(--q-card)]'
                 }`}
               >
-                <div className={`flex items-center space-x-2 ${isActive ? 'text-[var(--q-text)]' : 'text-[var(--q-accent)]/60 hover:text-[var(--q-accent)]'}`}>
+                <div className="flex flex-col items-center gap-1">
                   {tab.icon}
-                  {isActive && <span className="text-sm font-bold">{tab.label}</span>}
+                  <span className="text-[10px] font-semibold">{tab.label}</span>
                 </div>
               </Link>
             );

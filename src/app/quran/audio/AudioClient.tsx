@@ -1,7 +1,11 @@
 'use client';
 
+import QuranBackButton from '@/components/quran/QuranBackButton';
+import Link from 'next/link';
+
 import { useState, useRef, useEffect } from 'react';
-import { Menu, Play, Pause, Download, AlertTriangle } from 'lucide-react';
+import { Play, Pause, Download, AlertTriangle } from 'lucide-react';
+import { getFullSurahAudioUrl } from '@/lib/quran-audio';
 import { useQuran } from '../QuranContext';
 import { surahNamesArabic } from '@/data/quran/arabicNames';
 
@@ -13,9 +17,12 @@ interface Surah {
 }
 export default function AudioClient({ surahs }: { surahs: Surah[] }) {
   const { 
+    reciter,
     playbackSpeed, 
     setPlaybackSpeed,
     activeSurahId,
+    activeVerseId,
+    resumeAudio,
     isPlaying,
     setIsPlaying,
     playFullSurah,
@@ -31,12 +38,6 @@ export default function AudioClient({ surahs }: { surahs: Surah[] }) {
     }
   }, [playbackSpeed, globalAudioRef]);
 
-  const getFullSurahAudioUrl = (surahId: number) => {
-    const paddedId = String(surahId).padStart(3, '0');
-    // Using mp3quran.net server for Mishary Alafasy full surahs
-    return `https://server8.mp3quran.net/afs/${paddedId}.mp3`;
-  };
-
   const handleDownload = async (surahId: number, surahName: string) => {
     if (downloadingIds.has(surahId)) return;
     
@@ -44,7 +45,7 @@ export default function AudioClient({ surahs }: { surahs: Surah[] }) {
     setToastMessage(`Starting download for ${surahName}...`);
     
     try {
-      const url = getFullSurahAudioUrl(surahId);
+      const url = getFullSurahAudioUrl(surahId, reciter);
       const response = await fetch(url);
       if (!response.ok) throw new Error('Network response was not ok');
       
@@ -73,13 +74,12 @@ export default function AudioClient({ surahs }: { surahs: Surah[] }) {
   };
 
   const togglePlay = (surahId: number, versesCount: number) => {
-    if (activeSurahId === surahId) {
+    if (activeSurahId === surahId && activeVerseId === null) {
       if (isPlaying) {
         pauseAudio();
       } else {
         if (globalAudioRef.current) {
-          globalAudioRef.current.play().catch(console.error);
-          setIsPlaying(true);
+          resumeAudio();
         }
       }
     } else {
@@ -90,18 +90,16 @@ export default function AudioClient({ surahs }: { surahs: Surah[] }) {
   return (
     <div className="w-full min-h-full flex-1 flex flex-col bg-[var(--q-bg)] text-[var(--q-text)]">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)]">
-        <button className="text-[var(--q-text)] hover:text-[var(--q-accent)] transition-colors">
-          <Menu className="w-6 h-6" />
-        </button>
-        <h1 className="text-xl font-bold text-[var(--q-text)] tracking-wide">Audio Player</h1>
-        <div className="w-6 h-6"></div> {/* Spacer */}
+      <header className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-4 py-3 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)]">
+        <QuranBackButton />
+        <h1 className="min-w-0 text-center text-lg font-bold text-[var(--q-text)] tracking-wide">Audio Player</h1>
+        <div className="w-11" aria-hidden="true"></div> {/* Spacer */}
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 pb-32">
         <div className="max-w-3xl w-full mx-auto divide-y divide-white/5">
           {surahs.map((surah) => {
-            const isActive = activeSurahId === surah.id;
+            const isActive = activeSurahId === surah.id && activeVerseId === null;
             return (
               <div key={surah.id} className="flex items-center justify-between py-4 group gap-2">
                 <div className="flex items-center space-x-3 md:space-x-4 flex-1 min-w-0">

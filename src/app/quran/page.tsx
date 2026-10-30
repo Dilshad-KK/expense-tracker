@@ -1,7 +1,7 @@
+import QuranBackButton from '@/components/quran/QuranBackButton';
 import Link from 'next/link';
 import fs from 'fs';
 import path from 'path';
-import { Menu } from 'lucide-react';
 import LastReadCard from './LastReadCard';
 import { surahNamesArabic } from '@/data/quran/arabicNames';
 
@@ -29,12 +29,10 @@ export default async function QuranIndexPage() {
     <div className="w-full flex flex-col bg-[var(--q-bg)] text-[var(--q-text)] min-h-[100dvh]">
       
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40">
-        <button className="text-[var(--q-text)] hover:text-[var(--q-accent)] transition-colors">
-          <Menu className="w-6 h-6" />
-        </button>
-        <h1 className="text-xl font-bold text-[var(--q-text)] tracking-wide">Mushaf</h1>
-        <div className="w-6 h-6"></div> {/* Spacer for centering */}
+      <header className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-4 py-3 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40">
+        <QuranBackButton href="/" label="Back to home" />
+        <h1 className="min-w-0 text-center text-lg font-bold text-[var(--q-text)] tracking-wide">Mushaf</h1>
+        <div className="w-11" aria-hidden="true"></div> {/* Spacer for centering */}
       </header>
 
       <div className="max-w-3xl w-full mx-auto px-4 pb-28">

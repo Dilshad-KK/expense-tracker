@@ -1,5 +1,6 @@
 'use client';
 
+import QuranBackButton from '@/components/quran/QuranBackButton';
 import { useQuran } from '../QuranContext';
 import Link from 'next/link';
 
@@ -42,15 +43,11 @@ export default function ProgressClient({ surahs }: { surahs: Surah[] }) {
 
   return (
     <div className="w-full min-h-[100dvh] bg-[var(--q-bg)] text-[var(--q-text)] overflow-y-auto pb-32 relative">
-      <header className="px-6 py-6 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)]">
-        <div className="flex items-center justify-between mb-4">
-          <Link href="/quran" className="text-[var(--q-text-subtle)] hover:text-[var(--q-text)] transition-colors">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-          </Link>
-          <h1 className="text-xl font-bold text-[var(--q-text)]">Memorization Tracker</h1>
-          <div className="w-6"></div>
+      <header className="px-4 py-3 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)]">
+        <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 mb-4">
+          <QuranBackButton />
+          <h1 className="min-w-0 text-center text-lg font-bold text-[var(--q-text)]">Memorization Tracker</h1>
+          <div className="w-11" aria-hidden="true"></div>
         </div>
         
         <div className="grid grid-cols-2 gap-4 mt-6">

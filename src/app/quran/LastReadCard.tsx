@@ -10,7 +10,7 @@ export default function LastReadCard() {
   if (!lastRead) return null;
 
   return (
-    <Link href={`/quran/${lastRead.surahId}`}>
+    <Link href={`/quran/${lastRead.surahId}#verse-${lastRead.verseId}`}>
       <div className="group relative overflow-hidden rounded-3xl bg-[var(--q-card)] p-6 mb-8 shadow-lg border border-[var(--q-border)] transition-all duration-300 hover:shadow-xl hover:-translate-y-1 hover:border-[var(--q-accent)]">
         
         <div className="relative z-10 flex items-center justify-between">

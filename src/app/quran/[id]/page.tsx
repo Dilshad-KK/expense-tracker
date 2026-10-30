@@ -5,7 +5,7 @@ import QuranReaderClient from './QuranReaderClient';
 
 // Fetch directly on the server
 async function getSurah(id: string) {
-  const surahId = parseInt(id, 10);
+  const surahId = /^\d+$/.test(id) ? Number(id) : NaN;
   if (isNaN(surahId) || surahId < 1 || surahId > 114) {
     return null;
   }
@@ -55,5 +55,5 @@ export default async function QuranReaderPage({ params }: { params: Promise<{ id
     notFound();
   }
 
-  return <QuranReaderClient surah={surah} allSurahs={allSurahs} />;
+  return <QuranReaderClient key={surah.id} surah={surah} allSurahs={allSurahs} />;
 }

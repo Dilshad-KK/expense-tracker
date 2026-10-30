@@ -19,6 +19,7 @@ export default function GlobalAudioPlayer() {
     totalVersesInSurah, 
     playVerse,
     pauseAudio,
+    resumeAudio,
     stopAudio,
     isPlaying,
     setIsPlaying,
@@ -35,8 +36,7 @@ export default function GlobalAudioPlayer() {
         if (!activeSurahId) return;
 
         if (activeVerseId === null) {
-          setIsPlaying(false);
-          setActiveSurahId(null);
+          stopAudio();
           return;
         }
 
@@ -44,7 +44,7 @@ export default function GlobalAudioPlayer() {
         if (loopsRemaining > 0) {
            setLoopsRemaining(prev => prev === Infinity ? Infinity : prev - 1);
            audioRef.current!.currentTime = 0;
-           audioRef.current!.play().catch(console.error);
+           resumeAudio();
            return;
         }
 
@@ -53,9 +53,7 @@ export default function GlobalAudioPlayer() {
           playVerse(activeSurahId, activeVerseId + 1, totalVersesInSurah, true);
         } else {
           // Playback finished completely
-          setActiveVerseId(null);
-          setIsPlaying(false);
-          setIsContinuousPlay(false);
+          stopAudio();
         }
       };
     }
@@ -66,8 +64,7 @@ export default function GlobalAudioPlayer() {
       pauseAudio();
     } else {
       if (audioRef.current && activeSurahId !== null) {
-        audioRef.current.play().catch(console.error);
-        setIsPlaying(true);
+        resumeAudio();
       }
     }
   };
@@ -78,10 +75,10 @@ export default function GlobalAudioPlayer() {
   
   return (
     <>
-      <audio ref={audioRef} />
+      <audio ref={audioRef} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onError={() => setIsPlaying(false)} />
       
       {/* Global Mini Player UI */}
-      <div className={`flex-shrink-0 z-40 w-full transition-all duration-300 overflow-hidden ${showGlobalPlayer ? 'h-14 opacity-100 bg-[var(--q-bg)] border-b border-[var(--q-border)] shadow-md' : 'h-0 opacity-0 border-none'}`}>
+      {showGlobalPlayer && <div className={`flex-shrink-0 z-40 w-full transition-all duration-300 overflow-hidden ${showGlobalPlayer ? 'h-14 opacity-100 bg-[var(--q-bg)] border-b border-[var(--q-border)] shadow-md' : 'h-0 opacity-0 border-none'}`}>
         <div className="max-w-md md:max-w-xl mx-auto px-4 h-full flex items-center justify-between">
           <Link href={`/quran/${activeSurahId || 1}`} className="flex items-center space-x-3 flex-1 group">
              <div className={`w-2 h-2 rounded-full ${isPlaying ? 'animate-pulse' : ''} bg-[var(--q-accent)]`}></div>
@@ -105,7 +102,7 @@ export default function GlobalAudioPlayer() {
           </Link>
           
           <div className="flex items-center space-x-4">
-             <button onClick={togglePlayPause} className="transition-colors p-1 rounded-full shadow-sm bg-[var(--q-card)] text-[var(--q-text)] hover:bg-[var(--q-card-hover)]">
+             <button aria-label={isPlaying ? "Pause recitation" : "Resume recitation"} onClick={togglePlayPause} className="transition-colors p-1 rounded-full shadow-sm bg-[var(--q-card)] text-[var(--q-text)] hover:bg-[var(--q-card-hover)]">
                {isPlaying ? (
                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg>
                ) : (
@@ -113,12 +110,12 @@ export default function GlobalAudioPlayer() {
                )}
              </button>
              
-             <button onClick={stopAudio} className="transition-colors p-1 text-[var(--q-text-subtle)] hover:text-red-400">
+             <button aria-label="Stop recitation" onClick={stopAudio} className="transition-colors p-1 text-[var(--q-text-subtle)] hover:text-red-400">
                 <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /></svg>
              </button>
           </div>
         </div>
-      </div>
+      </div>}
     </>
   );
 }

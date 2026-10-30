@@ -1,5 +1,6 @@
 'use client';
 
+import QuranBackButton from '@/components/quran/QuranBackButton';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useQuran } from '../QuranContext';
@@ -72,13 +73,9 @@ export default function QuizClient() {
 
   return (
     <div className="w-full min-h-[100dvh] bg-[var(--q-bg)] text-[var(--q-text)] overflow-y-auto overflow-x-hidden pb-24 relative">
-      <header className="px-6 py-6 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)] flex items-center justify-between">
-        <Link href="/quran" className="text-[var(--q-text-subtle)] hover:text-[var(--q-text)] transition-colors">
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-        </Link>
-        <h1 className="text-xl font-bold text-[var(--q-text)]">Audio Quiz</h1>
+      <header className="px-4 py-3 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)] grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3">
+        <QuranBackButton />
+        <h1 className="min-w-0 text-center text-lg font-bold text-[var(--q-text)]">Audio Quiz</h1>
         <div className="text-sm font-bold text-amber-400 flex items-center gap-1">
           <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.618 5.968l1.453-1.453C20.692 2.9 19.336 1 17 1S13.308 2.9 14.93 4.515l1.453 1.453c-1.42 1.42-3.153 3.99-3.924 6.843L11.517 12a13.328 13.328 0 00-1.848-1.542l-1.488-1.025a1 1 0 00-1.458.26l-1.096 1.708a1 1 0 00.323 1.401l1.436.91A11.378 11.378 0 0110 16.5l.89.56a1 1 0 001.37-.367L13.11 15.3c2.193-3.665 4.316-5.748 6.425-7.863l-1.917-1.469zM4.773 14.072l.488 2.378A5 5 0 0010 20a1 1 0 00.995-1.096l-.32-3.52-2.31 1.705L4.773 14.072z" /></svg>
           {streak}

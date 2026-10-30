@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import QuranBackButton from '@/components/quran/QuranBackButton';
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
 import Link from 'next/link';
 import { Play, Pause, Download, AlertTriangle, Bookmark } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { getFullSurahAudioUrl } from '@/lib/quran-audio';
 import { useQuran } from '../QuranContext';
 import { surahNamesArabic } from '@/data/quran/arabicNames';
 
@@ -30,6 +32,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   const {
     arabicFontSize,
     translationFontSize,
+    reciter,
     playbackSpeed,
     setPlaybackSpeed,
     arabicFont,
@@ -52,6 +55,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
     playVerse,
     playFullSurah,
     pauseAudio,
+    resumeAudio,
     stopAudio,
     setLoopCount
   } = useQuran();
@@ -65,16 +69,11 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
 
-  const getFullSurahAudioUrl = (surahId: number) => {
-    const paddedId = String(surahId).padStart(3, '0');
-    return `https://server8.mp3quran.net/afs/${paddedId}.mp3`;
-  };
-
   const handleDownload = (surahId: number, surahName: string) => {
     setToastMessage(`Starting download for ${surahName}...`);
     
     try {
-      const url = getFullSurahAudioUrl(surahId);
+      const url = getFullSurahAudioUrl(surahId, reciter);
       const link = document.createElement('a');
       link.href = url;
       link.target = '_blank';
@@ -94,8 +93,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
       if (isPlaying) pauseAudio();
       else {
         if (audioRef.current) {
-          audioRef.current.play().catch(console.error);
-          setIsPlaying(true);
+          resumeAudio();
         }
       }
     } else {
@@ -103,18 +101,53 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
     }
   };
 
+  const [visibleVerseId, setVisibleVerseId] = useState(1);
+  const readingPositionRef = useRef(1);
+  useEffect(() => { readingPositionRef.current = visibleVerseId; }, [visibleVerseId]);
+
+  useLayoutEffect(() => {
+    document.getElementById(`verse-${readingPositionRef.current}`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }, [readingMode, mushafViewMode]);
+
   useEffect(() => {
-    // Update last read when surah is opened, with debounce
+    const scrollToHash = () => {
+      const match = window.location.hash.match(/^#verse-(\d+)$/);
+      const verseId = match ? Number(match[1]) : 1;
+      if (surah.verses.some(verse => verse.id === verseId)) {
+        setVisibleVerseId(verseId);
+        readingPositionRef.current = verseId;
+        document.getElementById(`verse-${verseId}`)?.scrollIntoView({ block: 'center' });
+      }
+    };
+    const frame = requestAnimationFrame(scrollToHash);
+    window.addEventListener('hashchange', scrollToHash);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('hashchange', scrollToHash);
+    };
+  }, [surah.id]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible[0]) setVisibleVerseId(Number(visible[0].target.id.replace('verse-', '')));
+    }, { rootMargin: '-20% 0px -40% 0px', threshold: 0 });
+    document.querySelectorAll('[id^="verse-"]').forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [surah.id, readingMode, mushafViewMode]);
+
+  useEffect(() => {
     const timeoutId = setTimeout(() => {
       setLastRead({
         surahId: surah.id,
         surahName: surah.englishName,
         surahNameArabic: surah.name,
-        verseId: activeVerseId || 1
+        verseId: visibleVerseId
       });
-    }, 2000);
+    }, 500);
     return () => clearTimeout(timeoutId);
-  }, [surah, activeVerseId, setLastRead]);
+  }, [surah, visibleVerseId, setLastRead]);
 
   const toggleReveal = (verseId: number) => {
     setRevealedVerses((prev) => {
@@ -133,8 +166,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
         playVerse(surah.id, 1, surah.verses.length, isContinuousPlay);
       } else {
         if (audioRef.current) {
-          audioRef.current.play().catch(e => console.error("Resume failed", e));
-          setIsPlaying(true);
+          resumeAudio();
         }
       }
     }
@@ -152,7 +184,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   const handleSetLoopCount = (verseId: number, count: number) => {
     setLoopCount(verseId, count);
     setShowLoopMenuFor(null);
-    if (activeVerseId === verseId) {
+    if (activeVerseId === verseId && activeSurahId === surah.id) {
         setLoopsRemaining(count);
     }
   };
@@ -160,12 +192,13 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   // Scroll to active verse automatically
   useEffect(() => {
     if (isPlaying && activeVerseId !== null && activeSurahId === surah.id) {
-      setTimeout(() => {
+      const timeout = setTimeout(() => {
         const el = document.getElementById(`verse-${activeVerseId}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }, 100);
+      return () => clearTimeout(timeout);
     }
   }, [activeVerseId, activeSurahId, isPlaying, surah.id]);
   
@@ -196,10 +229,15 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   // Scroll to a page by index
   const goToPageIndex = (index: number) => {
     const pageData = pages[index];
-    if (pageData) {
+    if (pageData && mushafScrollRef.current) {
+      const container = mushafScrollRef.current;
       const el = document.getElementById(`mushaf-page-${pageData.page}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+        // scrollIntoView is buggy on iOS Safari in snap containers, use container.scrollTo instead
+        container.scrollTo({
+          left: -index * container.clientWidth,
+          behavior: 'instant'
+        });
       }
     }
   };
@@ -212,16 +250,18 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   // Keep currentPage in sync as the user scrolls/swipes
   useEffect(() => {
     const container = mushafScrollRef.current;
-    if (!container || mushafViewMode !== 'swipable') return;
+    if (!isMushafMode || !container || mushafViewMode !== 'swipable') return;
 
     let ticking = false;
+    let pageWidth = container.clientWidth;
+    let pageIndex = Math.round(Math.abs(container.scrollLeft) / (pageWidth || 1));
     const onScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          const pageWidth = container.clientWidth;
-          if (pageWidth > 0) {
+          if (pageWidth > 0 && pageWidth === container.clientWidth) {
             const index = Math.round(Math.abs(container.scrollLeft) / pageWidth);
             const clamped = Math.max(0, Math.min(index, pages.length - 1));
+            pageIndex = clamped;
             setCurrentPage(prev => prev !== clamped ? clamped : prev);
           }
           ticking = false;
@@ -230,9 +270,20 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
       }
     };
 
+    const resizeObserver = new ResizeObserver(() => {
+      if (container.clientWidth !== pageWidth) {
+        pageWidth = container.clientWidth;
+        container.scrollTo({ left: -pageIndex * pageWidth, behavior: 'instant' });
+      }
+    });
+    resizeObserver.observe(container);
+    onScroll();
     container.addEventListener('scroll', onScroll, { passive: true });
-    return () => container.removeEventListener('scroll', onScroll);
-  }, [mushafViewMode, pages.length]);
+    return () => {
+      resizeObserver.disconnect();
+      container.removeEventListener('scroll', onScroll);
+    };
+  }, [isMushafMode, mushafViewMode, pages.length]);
 
   const handleNextPage = () => {
     const next = Math.min(currentPage + 1, pages.length - 1);
@@ -251,23 +302,17 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   };
 
   return (
-    <div className={`w-full h-[100dvh] overflow-hidden flex flex-col relative transition-colors duration-500 bg-[var(--q-bg)]`}>
+    <div className={`w-full h-full overflow-hidden flex flex-col relative transition-colors duration-500 bg-[var(--q-bg)]`}>
       
       {/* Top Navbar */}
-      <header className={`sticky top-0 z-40 transition-colors duration-500 shadow-sm bg-[var(--q-bg)]/90 backdrop-blur-md border-b border-[var(--q-border)]`}>
-        <div className="max-w-md md:max-w-xl mx-auto px-4 py-4 flex items-center justify-between">
-          <Link href="/quran" className={`flex items-center transition-colors text-[var(--q-text-muted)] hover:text-[var(--q-text)]`}>
-            <svg className="w-5 h-5 mr-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-            <div className="flex items-center gap-2">
-              <span className={`font-bold text-3xl text-[var(--q-text)] font-arabic leading-none pt-2`}>{surahNamesArabic[surah.id]}</span>
-              <span className="text-sm font-bold text-[var(--q-text-muted)] mt-2">
-                {surah.englishName}
-              </span>
-            </div>
-          </Link>
-          <div className="w-5 h-5"></div>
+      <header className={`shrink-0 z-40 transition-colors duration-500 shadow-sm bg-[var(--q-bg)]/90 backdrop-blur-md border-b border-[var(--q-border)]`}>
+        <div className="max-w-md md:max-w-xl mx-auto px-4 py-3 grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3">
+          <QuranBackButton />
+          <div className="min-w-0 flex flex-col items-center gap-1 text-center">
+            <span className="font-arabic text-2xl leading-normal text-[var(--q-text)]">{surahNamesArabic[surah.id]}</span>
+            <span className="max-w-full truncate text-xs font-semibold text-[var(--q-text-muted)]">{surah.englishName}</span>
+          </div>
+          <div className="w-11" aria-hidden="true" />
         </div>
         
         {/* Mode Selector */}
@@ -290,6 +335,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                 <button
                   key={mode.id}
                   onClick={() => setReadingMode(mode.id as ReadingMode)}
+                  aria-pressed={readingMode === mode.id}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all duration-300 ${
                     readingMode === mode.id
                       ? 'bg-[var(--q-card)] text-[var(--q-text)] shadow-sm border border-[var(--q-border)]'
@@ -306,7 +352,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
       </header>
 
       {/* Main Content */}
-      <main className={`flex-1 flex flex-col w-full relative ${isMushafMode && mushafViewMode === 'swipable' ? 'overflow-hidden' : 'overflow-y-auto px-4 py-4 pb-32'}`}>
+      <main className={`flex-1 min-h-0 flex flex-col w-full relative ${isMushafMode && mushafViewMode === 'swipable' ? 'overflow-hidden' : 'overflow-y-auto px-4 py-4 pb-6'}`}>
         <div className={`max-w-7xl w-full mx-auto ${isMushafMode && mushafViewMode === 'swipable' ? 'flex-1 flex flex-col min-h-0' : 'w-full'}`}>
           
           {isAudioMode && (
@@ -394,7 +440,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                  <p className="text-[var(--q-accent)] text-lg font-bold mb-4 opacity-90">{surah.englishName}</p>
                  
                  <div className="flex items-center justify-center text-[10px] font-semibold uppercase tracking-widest text-[var(--q-text-muted)] mb-3 border-b border-[var(--q-border)] pb-2 w-3/4 mx-auto">
-                   <span>{surah.revelationType === 'Meccan' ? 'MECCAN' : 'MEDINIAN'}</span>
+                   <span>{['Mecca', 'Meccan'].includes(surah.revelationType) ? 'MECCAN' : 'MEDINAN'}</span>
                    <span className="w-1 h-1 rounded-full bg-[var(--q-accent)] mx-2"></span>
                    <span>{surah.verses.length} VERSES</span>
                  </div>
@@ -412,7 +458,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                    </div>
                  )}
                  
-                 {surah.id !== 9 && (
+                 {surah.id !== 9 && surah.id !== 1 && (
                     <h2 className="font-arabic pb-2 pt-1 mb-6 text-[var(--q-text)]" style={{ fontFamily: arabicFont === 'Amiri' ? 'var(--font-arabic), "Amiri", serif' : '"Scheherazade New", serif', fontSize: `min(${arabicFontSize * 1.3}px, 4.5dvh)`, lineHeight: '1.4' }}>
                       بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
                     </h2>
@@ -438,12 +484,12 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                   data-page={pageData.page}
                   key={pageData.page} 
                   className={mushafViewMode === 'swipable'
-                    ? "no-scrollbar min-w-full w-full h-full overflow-y-auto shrink-0 snap-start px-4 pt-4 pb-[calc(8rem+env(safe-area-inset-bottom))]"
+                    ? "min-w-full w-full h-full overflow-y-auto overscroll-y-contain shrink-0 snap-start px-4 py-4"
                     : "mb-8"}
                 >
                   <div className="max-w-3xl mx-auto w-full">
                     {/* Mushaf Mode Bismillah (First Page Only) */}
-                    {index === 0 && surah.id !== 9 && (
+                    {index === 0 && surah.id !== 9 && surah.id !== 1 && (
                        <div className="text-center pb-4 border-b border-[var(--q-border)] mb-8">
                           <h2 className="font-arabic text-[var(--q-text)]" style={{ fontFamily: arabicFont === 'Amiri' ? 'var(--font-arabic), "Amiri", serif' : '"Scheherazade New", serif', fontSize: mushafViewMode === 'swipable' ? `min(${arabicFontSize * 1.5}px, 5dvh)` : '2.25rem', lineHeight: mushafViewMode === 'swipable' ? '2.1' : '2.5' }}>
                             بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
@@ -455,7 +501,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                       style={{ direction: 'rtl', lineHeight: mushafViewMode === 'swipable' ? '2.1' : '2.5' }}
                   >
                     {pageData.verses.map((verse: any) => {
-                      const isActive = activeVerseId === verse.id;
+                      const isActive = activeSurahId === surah.id && activeVerseId === verse.id;
                       return (
                          <span 
                             id={`verse-${verse.id}`}
@@ -467,7 +513,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                               className="font-arabic"
                               style={{ 
                                 fontFamily: arabicFont === 'Amiri' ? 'var(--font-arabic), "Amiri", serif' : '"Scheherazade New", serif',
-                                fontSize: mushafViewMode === 'swipable' ? `min(${arabicFontSize}px, 3.8dvh)` : `${arabicFontSize}px`,
+                                fontSize: `${arabicFontSize}px`,
                                 lineHeight: mushafViewMode === 'swipable' ? '2.1' : '2.5',
                                 wordSpacing: '0.15em'
                               }}
@@ -496,10 +542,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                     </div>
                   )}
                   
-                  {/* Extra spacer at the bottom to allow scrolling past the fixed navigator */}
-                  {mushafViewMode === 'swipable' && (
-                     <div className="h-32 w-full shrink-0"></div>
-                  )}
+
                   </div>
                 </div>
               ))}
@@ -519,7 +562,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                   <div className="max-w-3xl mx-auto w-full">
                     <div className="divide-y divide-white/10">
                       {pageData.verses.map((verse: any, vIndex: number) => {
-                  const isActive = activeVerseId === verse.id;
+                  const isActive = activeSurahId === surah.id && activeVerseId === verse.id;
 
                   const animationProps = {};
 
@@ -541,8 +584,10 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                         <div className="flex items-center space-x-2 text-[var(--q-text-subtle)]">
                           <div className="relative">
                             <button 
+                              aria-label={isVerseSaved(surah.id, verse.id) ? `Remove bookmark for verse ${verse.id}` : `Bookmark verse ${verse.id}`}
+                              aria-pressed={isVerseSaved(surah.id, verse.id)}
                               onClick={(e) => { e.stopPropagation(); toggleSavedVerse(surah.id, verse.id); }}
-                              className={`p-2 transition-colors rounded-full ${isVerseSaved(surah.id, verse.id) ? 'text-[#d97706] bg-[#d97706]/10' : 'hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)]'}`}
+                              className={`min-w-11 min-h-11 p-2 transition-colors rounded-full ${isVerseSaved(surah.id, verse.id) ? 'text-[#d97706] bg-[#d97706]/10' : 'hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)]'}`}
                             >
                               <Bookmark className="w-5 h-5" fill={isVerseSaved(surah.id, verse.id) ? 'currentColor' : 'none'} />
                             </button>
@@ -550,8 +595,10 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                           
                           <div className="relative">
                             <button 
+                              aria-label={`Repeat verse ${verse.id}`}
+                              aria-expanded={showLoopMenuFor === verse.id}
                               onClick={(e) => { e.stopPropagation(); setShowLoopMenuFor(showLoopMenuFor === verse.id ? null : verse.id); }}
-                              className={`p-2 transition-colors rounded-full ${verseLoopConfig[verse.id] > 0 ? 'text-[var(--q-accent)] bg-[var(--q-card-hover)]' : 'hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)]'}`}
+                              className={`min-w-11 min-h-11 p-2 transition-colors rounded-full ${verseLoopConfig[verse.id] > 0 ? 'text-[var(--q-accent)] bg-[var(--q-card-hover)]' : 'hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)]'}`}
                             >
                               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -580,12 +627,13 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                             )}
                           </div>
                           
-                          <button 
+                          <button
+                            aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} verse ${verse.id}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               handlePlayAudioClicked(verse.id);
                             }}
-                            className={`p-2 transition-all rounded-full ${isActive ? 'text-[var(--q-bg)] bg-[var(--q-accent)] shadow-md scale-110' : 'text-[var(--q-text-muted)] hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)]'}`}
+                            className={`min-w-11 min-h-11 p-2 transition-all rounded-full ${isActive ? 'text-[var(--q-bg)] bg-[var(--q-accent)] shadow-md scale-110' : 'text-[var(--q-text-muted)] hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)]'}`}
                           >
                             {isActive && isPlaying ? (
                               <svg className="w-6 h-6 animate-pulse" fill="currentColor" viewBox="0 0 24 24">
@@ -663,10 +711,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                     </div>
                   )}
                   
-                  {/* Extra spacer at the bottom to allow scrolling past the fixed navigator */}
-                  {mushafViewMode === 'swipable' && (
-                     <div className="h-32 w-full shrink-0"></div>
-                  )}
+
                 </div>
               ))}
             </div>
@@ -686,8 +731,8 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
 
       {/* Bottom Page Navigator */}
       {isMushafMode && mushafViewMode === 'swipable' && pages.length > 0 && (
-        <div className="fixed left-0 right-0 z-40 flex justify-center pointer-events-none" style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}>
-          <div className="bg-[var(--q-bg)]/85 backdrop-blur-xl px-2 py-1.5 rounded-full border border-[var(--q-border)] shadow-2xl flex items-center space-x-2 pointer-events-auto ring-1 ring-black/5 dark:ring-white/5">
+        <div className="shrink-0 z-40 flex justify-center px-4 py-2 border-t border-[var(--q-border)] bg-[var(--q-bg)]">
+          <div className="w-full max-w-sm px-2 rounded-full bg-[var(--q-card)] flex items-center justify-between">
             {/* Next page (visually left arrow in RTL, meaning go deeper into the book) */}
             <button
               className="p-3 text-[var(--q-text)] hover:text-[var(--q-accent)] hover:bg-[var(--q-card-hover)] rounded-full transition-all active:scale-90 disabled:opacity-20"
@@ -700,13 +745,14 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
             
             <div className="relative flex items-center hover:bg-[var(--q-card-hover)] rounded-full px-3 py-1.5 transition-colors">
               <select 
+                aria-label="Quran page"
                 value={currentPage}
                 onChange={(e) => {
                   const idx = Number(e.target.value);
                   setCurrentPage(idx);
                   goToPageIndex(idx);
                 }}
-                className="bg-transparent text-[var(--q-text)] font-bold text-sm outline-none cursor-pointer appearance-none px-4 py-1 pr-6 text-center z-10"
+                className="bg-transparent text-[var(--q-text)] font-bold text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--q-accent)] cursor-pointer appearance-none px-4 py-1 pr-6 text-center z-10"
               >
                 {pages.map((p, i) => <option key={p.page} value={i} className="bg-[var(--q-bg)] text-[var(--q-text)]">Page {p.page}</option>)}
               </select>

@@ -1,5 +1,6 @@
 'use client';
 
+import QuranBackButton from '@/components/quran/QuranBackButton';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useQuran } from '../../QuranContext';
@@ -197,18 +198,14 @@ export default function TasksClient({ surah }: { surah: SurahData }) {
   }, [activeVerseId, activeSurahId, isPlaying, surah.id]);
 
   return (
-    <div className={`w-full h-[100dvh] overflow-hidden flex flex-col relative transition-colors duration-500 bg-[var(--q-bg)]`}>
+    <div className={`w-full h-full min-h-0 overflow-hidden flex flex-col relative transition-colors duration-500 bg-[var(--q-bg)]`}>
       
       {/* Top Navbar */}
       <header className={`sticky top-0 z-40 transition-colors duration-500 shadow-sm bg-[var(--q-bg)]/90 backdrop-blur-md border-b border-[var(--q-border)]`}>
-        <div className="max-w-md md:max-w-xl mx-auto px-4 py-4 flex items-center justify-between">
-          <Link href="/quran" className={`flex items-center transition-colors text-[var(--q-text-muted)] hover:text-[var(--q-text)]`}>
-            <svg className="w-5 h-5 mr-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-            <span className={`font-bold text-lg text-[var(--q-text)]`}>{surah.englishName}</span>
-          </Link>
-          <div className="w-5 h-5"></div>
+        <div className="max-w-md md:max-w-xl mx-auto px-4 py-3 grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3">
+          <QuranBackButton />
+          <h1 className="min-w-0 text-center text-base font-bold text-[var(--q-text)]">{surah.englishName}</h1>
+          <div className="w-11" aria-hidden="true" />
         </div>
         
         {/* Mode Selector */}

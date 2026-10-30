@@ -1,5 +1,6 @@
 'use client';
 
+import QuranBackButton from '@/components/quran/QuranBackButton';
 import Link from 'next/link';
 import { Settings as SettingsIcon } from 'lucide-react';
 import { useQuran } from '../QuranContext';
@@ -21,14 +22,10 @@ export default function SettingsPage() {
   return (
     <div className="w-full min-h-full flex-1 flex flex-col bg-[var(--q-bg)] text-[var(--q-text)]">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)]">
-        <Link href="/quran" className="text-[var(--q-text)] hover:text-[var(--q-accent)] transition-colors">
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-        </Link>
-        <h1 className="text-xl font-bold text-[var(--q-text)] tracking-wide">Settings</h1>
-        <div className="w-6 h-6"></div> {/* Spacer */}
+      <header className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-4 py-3 sticky top-0 bg-[var(--q-bg)]/95 backdrop-blur-md z-40 border-b border-[var(--q-border)]">
+        <QuranBackButton />
+        <h1 className="min-w-0 text-center text-lg font-bold text-[var(--q-text)] tracking-wide">Settings</h1>
+        <div className="w-11" aria-hidden="true"></div> {/* Spacer */}
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 py-6 pb-32">

@@ -1,5 +1,7 @@
 'use client';
 
+import { getFullSurahAudioUrl } from '@/lib/quran-audio';
+
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 
 interface LastRead {
@@ -61,6 +63,7 @@ interface QuranContextType {
   // Global Audio Actions
   playVerse: (surahId: number, verseId: number, totalVerses: number, isContinuous?: boolean) => void;
   playFullSurah: (surahId: number) => void;
+  resumeAudio: () => void;
   pauseAudio: () => void;
   stopAudio: () => void;
   setLoopCount: (verseId: number, count: number) => void;
@@ -105,9 +108,9 @@ export function QuranProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setIsMounted(true);
-    const saved = localStorage.getItem('quranGlobalSettings');
-    if (saved) {
-      try {
+    try {
+      const saved = localStorage.getItem('quranGlobalSettings');
+      if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.appTheme) setAppTheme(parsed.appTheme);
         if (parsed.translationMode) setTranslationMode(parsed.translationMode);
@@ -123,28 +126,33 @@ export function QuranProvider({ children }: { children: ReactNode }) {
         if (parsed.lastRead) setLastReadState(parsed.lastRead);
         if (parsed.savedVerses) setSavedVerses(parsed.savedVerses);
         if (parsed.memorizationProgress) setMemorizationProgress(parsed.memorizationProgress);
-      } catch (e) {
-        // ignore
       }
+    } catch {
+      // Reading remains available when browser storage is blocked.
     }
   }, []);
 
   useEffect(() => {
-    if (isMounted) {
-      document.documentElement.classList.remove('theme-light', 'theme-dark', 'theme-sepia', 'theme-midnight');
-      
-      let effectiveTheme = appTheme;
-      if (effectiveTheme === 'system') {
-        effectiveTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'light';
-      }
-      
+    if (!isMounted) return;
+    const classes = ['theme-light', 'theme-dark', 'theme-sepia', 'theme-midnight'];
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const updateTheme = () => {
+      document.documentElement.classList.remove(...classes);
+      const effectiveTheme = appTheme === 'system' ? (media.matches ? 'midnight' : 'light') : appTheme;
       document.documentElement.classList.add(`theme-${effectiveTheme}`);
-    }
+    };
+    updateTheme();
+    media.addEventListener('change', updateTheme);
+    return () => {
+      media.removeEventListener('change', updateTheme);
+      document.documentElement.classList.remove(...classes);
+    };
   }, [appTheme, isMounted]);
 
   useEffect(() => {
     if (isMounted) {
-      localStorage.setItem('quranGlobalSettings', JSON.stringify({
+      try {
+        localStorage.setItem('quranGlobalSettings', JSON.stringify({
         appTheme,
         translationMode,
         mushafViewMode,
@@ -159,14 +167,16 @@ export function QuranProvider({ children }: { children: ReactNode }) {
         lastRead,
         savedVerses,
         memorizationProgress
-      }));
+        }));
+      } catch {
+        // Storage may be unavailable or full; keep the current session usable.
+      }
     }
   }, [appTheme, translationMode, mushafViewMode, arabicFont, arabicFontSize, translationFontSize, translationAudio, playbackSpeed, highlightTajweed, showWordByWord, reciter, lastRead, savedVerses, memorizationProgress, isMounted]);
 
   const setVerseProgress = (surahId: number, verseId: number, status: 'learning' | 'memorized' | null) => {
     setMemorizationProgress(prev => {
-      const next = { ...prev };
-      if (!next[surahId]) next[surahId] = {};
+      const next = { ...prev, [surahId]: { ...prev[surahId] } };
       
       if (status === null) {
         delete next[surahId][verseId];
@@ -204,12 +214,12 @@ export function QuranProvider({ children }: { children: ReactNode }) {
       
       audioRef.current.src = url;
       audioRef.current.playbackRate = playbackSpeed;
-      audioRef.current.play().catch(e => console.error("Audio play failed", e));
+      resumeAudio();
       
       setActiveSurahId(surahId);
       setActiveVerseId(verseId);
       setTotalVersesInSurah(totalVerses);
-      setIsPlaying(true);
+
       setIsContinuousPlay(isContinuous);
       
       const configuredLoops = verseLoopConfig[verseId] || 0;
@@ -219,26 +229,26 @@ export function QuranProvider({ children }: { children: ReactNode }) {
 
   const playFullSurah = (surahId: number) => {
     if (audioRef.current) {
-      const paddedSurah = String(surahId).padStart(3, '0');
-      
-      // Map everyayah reciters to mp3quran server if possible, else fallback to alafasy
-      let serverReciter = 'afs';
-      if (reciter === 'Abdul_Basit_Murattal_192kbps') serverReciter = 'basit';
-      if (reciter === 'Husary_128kbps') serverReciter = 'husary';
-      if (reciter === 'Minshawy_Murattal_128kbps') serverReciter = 'minsh';
-      
-      const url = `https://server8.mp3quran.net/${serverReciter}/${paddedSurah}.mp3`;
-      
-      audioRef.current.src = url;
+      audioRef.current.src = getFullSurahAudioUrl(surahId, reciter);
+      setLoopsRemaining(0);
       audioRef.current.playbackRate = playbackSpeed;
-      audioRef.current.play().catch(e => console.error("Audio play failed", e));
+      resumeAudio();
       
       setActiveSurahId(surahId);
       setActiveVerseId(null);
       setTotalVersesInSurah(0);
-      setIsPlaying(true);
+
       setIsContinuousPlay(false);
     }
+  };
+
+  const resumeAudio = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.play().catch(error => {
+      // Replacing a source or pausing can cancel an older play request.
+      if (error.name !== 'AbortError') setIsPlaying(false);
+    });
   };
 
   const pauseAudio = () => {
@@ -256,6 +266,7 @@ export function QuranProvider({ children }: { children: ReactNode }) {
       setActiveVerseId(null);
       setActiveSurahId(null);
       setIsContinuousPlay(false);
+      setLoopsRemaining(0);
     }
   };
 
@@ -301,6 +312,7 @@ export function QuranProvider({ children }: { children: ReactNode }) {
       playVerse,
       playFullSurah,
       pauseAudio,
+      resumeAudio,
       stopAudio,
       setLoopCount
     }}>
