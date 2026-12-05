@@ -5,6 +5,14 @@ import path from 'path';
 import LastReadCard from './LastReadCard';
 import { surahNamesArabic } from '@/data/quran/arabicNames';
 
+const quickAccessSurahs = [
+  { id: 36, name: 'Ya-Sin' },
+  { id: 18, name: 'Al-Kahf' },
+  { id: 55, name: 'Ar-Rahman' },
+  { id: 56, name: 'Al-Waqi’ah' },
+  { id: 67, name: 'Al-Mulk' },
+];
+
 // Fetch directly on the server
 async function getSurahs() {
   const filePath = path.join(process.cwd(), 'data', 'quran', 'index.json');
@@ -41,6 +49,23 @@ export default async function QuranIndexPage() {
         <LastReadCard />
 
 
+
+        <section aria-labelledby="quick-access-surahs" className="mb-6">
+          <h2 id="quick-access-surahs" className="mb-3 px-2 text-sm font-semibold text-[var(--q-accent)]">Quick Access</h2>
+          <ul className="flex flex-wrap gap-2">
+            {quickAccessSurahs.map(({ id, name }) => (
+              <li key={id}>
+                <Link
+                  href={`/quran/${id}`}
+                  scroll={false}
+                  className="inline-flex min-h-11 items-center rounded-xl border border-[var(--q-border)] bg-[var(--q-card)] px-3 py-2 text-sm font-semibold text-[var(--q-text)] transition-colors hover:bg-[var(--q-card-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--q-accent)]"
+                >
+                  {name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         {/* Section Title */}
         <div className="px-2 mb-2 flex items-center justify-between">
