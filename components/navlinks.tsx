@@ -1,61 +1,11 @@
-import React, { useEffect, useState } from 'react'
 import Link from 'next/link';
 import { useRouter } from 'next/router'
-import { IoHomeOutline, IoHome, IoChatbubbles, IoChatbubblesOutline } from 'react-icons/io5'
+import { IoHomeOutline, IoHome } from 'react-icons/io5'
 import { CgProfile, CgUser } from 'react-icons/cg'
-import { supabase } from '@/lib/supabase';
 
 const NavLinks = () => {
   const router = useRouter()
   const currentPath = router.pathname
-
-  const [chatUnread, setChatUnread] = useState(0)
-  const [navUser, setNavUser] = useState('')
-
-  // Resolve user identity from localStorage
-  useEffect(() => {
-    const user = localStorage.getItem('userIdentity') || ''
-    setNavUser(user)
-  }, [])
-
-  // Fetch unread count + subscribe to realtime inserts
-  useEffect(() => {
-    if (!navUser) return
-
-    const fetchUnread = async () => {
-      try {
-        const res = await fetch(`/api/chat?count=1&user=${encodeURIComponent(navUser)}`)
-        const data = await res.json()
-        setChatUnread(data.count ?? 0)
-      } catch {}
-    }
-
-    fetchUnread()
-
-    // When a new message arrives from the other user, bump the badge
-    const channel = supabase
-      .channel('nav_chat_badge')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload) => {
-          const msg = payload.new as any
-          if (msg.sender !== navUser) {
-            setChatUnread((prev) => prev + 1)
-          }
-        }
-      )
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel) }
-  }, [navUser])
-
-  // Clear badge when user navigates to /chat
-  useEffect(() => {
-    if (currentPath === '/chat') {
-      setChatUnread(0)
-    }
-  }, [currentPath])
 
   // Don't render the nav bar on the chat page (it has its own fixed layout)
   if (currentPath === '/chat') return null
@@ -70,16 +20,6 @@ const NavLinks = () => {
         active: <IoHome className="text-primary text-lg" />,
         inactive: <IoHomeOutline className="text-[#A19F9F] dark:text-base-content/60 text-lg" />,
       },
-      badge: 0,
-    },
-    {
-      path: '/chat',
-      label: 'Chat',
-      icon: {
-        active: <IoChatbubbles className="text-primary text-lg" />,
-        inactive: <IoChatbubblesOutline className="text-[#A19F9F] dark:text-base-content/60 text-lg" />,
-      },
-      badge: chatUnread,
     },
     {
       path: '/profile',
@@ -88,7 +28,6 @@ const NavLinks = () => {
         active: <CgUser className="text-primary text-lg" />,
         inactive: <CgProfile className="text-[#A19F9F] dark:text-base-content/60 text-lg" />,
       },
-      badge: 0,
     },
   ]
 
@@ -119,12 +58,6 @@ const NavLinks = () => {
             >
               {isActive(item.path) ? item.icon.active : item.icon.inactive}
 
-              {/* Unread badge */}
-              {item.badge > 0 && (
-                <span className="absolute -top-1 -right-1 bg-error text-white text-[10px] font-poppinsMed rounded-full min-w-4 h-4 flex items-center justify-center px-1 leading-none">
-                  {item.badge > 99 ? '99+' : item.badge}
-                </span>
-              )}
             </div>
 
             {/* Label */}
