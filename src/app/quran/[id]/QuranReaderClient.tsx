@@ -67,6 +67,18 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
   const [revealedVerses, setRevealedVerses] = useState<Set<number>>(new Set());
   
   const [showLoopMenuFor, setShowLoopMenuFor] = useState<number | null>(null);
+  const [actionVerseId, setActionVerseId] = useState<number | null>(null);
+  const ayahActionsRef = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = ayahActionsRef.current;
+    if (actionVerseId !== null && dialog && !dialog.open) dialog.showModal();
+  }, [actionVerseId]);
+
+  const closeAyahActions = () => {
+    ayahActionsRef.current?.close();
+    setActionVerseId(null);
+  };
 
   // Audio Mode States
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -204,6 +216,7 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
     previousPlaybackKey.current = playbackKey;
     if (isPlaying && activeVerseId !== null && activeSurahId === surah.id) {
       const timeout = setTimeout(() => {
+        if (ayahActionsRef.current?.open) return;
         const el = document.getElementById(`verse-${activeVerseId}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -238,25 +251,30 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
   const mushafScrollRef = useRef<HTMLDivElement>(null);
   const fontSizeRef = useRef(arabicFontSize);
   const pinchingRef = useRef(false);
-  const holdRef = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const holdRef = useRef<{ id: number; verseId: number; x: number; y: number; startedAt: number } | null>(null);
 
   useLayoutEffect(() => { fontSizeRef.current = arabicFontSize; }, [arabicFontSize]);
 
   const cancelVerseHold = useCallback(() => {
-    if (holdRef.current) window.clearTimeout(holdRef.current.timer);
     holdRef.current = null;
   }, []);
 
   const startVerseHold = (event: ReactPointerEvent<HTMLElement>, verseId: number) => {
     if (!event.isPrimary || event.button !== 0 || pinchingRef.current) return;
-    cancelVerseHold();
+    if (event.pointerType === 'touch') event.preventDefault();
     holdRef.current = {
-      id: event.pointerId, x: event.clientX, y: event.clientY,
-      timer: window.setTimeout(() => {
-        holdRef.current = null;
-        handlePlayAudioClicked(verseId);
-      }, 500),
+      id: event.pointerId, verseId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp,
     };
+  };
+
+  const finishVerseHold = (event: ReactPointerEvent<HTMLElement>) => {
+    const hold = holdRef.current;
+    if (!hold || hold.id !== event.pointerId) return;
+    cancelVerseHold();
+    if (pinchingRef.current || event.timeStamp - hold.startedAt < 500 ||
+        Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) return;
+    // Open after release so the same touch cannot hit a dialog action.
+    setActionVerseId(hold.verseId);
   };
 
   const trackVerseHold = (event: ReactPointerEvent<HTMLElement>) => {
@@ -607,18 +625,19 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
                             key={verse.id}
                             role="button"
                             tabIndex={0}
-                            className={`inline cursor-pointer select-none leading-loose [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--q-accent)] ${isActive ? 'text-[var(--q-accent)] bg-[var(--q-card-hover)]/40 rounded-lg px-1' : 'text-[var(--q-text)]'}`}
+                            aria-haspopup="dialog"
+                            className={`inline cursor-pointer select-none leading-loose [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--q-accent)] ${isActive ? 'text-[var(--q-accent)] bg-[var(--q-card-hover)]/40 rounded-lg' : 'text-[var(--q-text)]'}`}
                             onPointerDown={event => startVerseHold(event, verse.id)}
                             onPointerMove={trackVerseHold}
-                            onPointerUp={cancelVerseHold}
+                            onPointerUp={finishVerseHold}
                             onPointerCancel={cancelVerseHold}
                             onPointerLeave={cancelVerseHold}
                             onContextMenu={event => event.preventDefault()}
-                            onClick={event => { if (event.detail === 0 && !pinchingRef.current) handlePlayAudioClicked(verse.id); }}
+                            onClick={event => { if (event.detail === 0 && !pinchingRef.current) setActionVerseId(verse.id); }}
                             onKeyDown={event => {
                               if (event.key !== 'Enter' && event.key !== ' ') return;
                               event.preventDefault();
-                              if (!event.repeat) handlePlayAudioClicked(verse.id);
+                              if (!event.repeat) setActionVerseId(verse.id);
                             }}
                          >
                             <span
@@ -830,6 +849,37 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
           ))}
         </div>
       </main>
+
+      <dialog
+        ref={ayahActionsRef}
+        aria-labelledby="ayah-actions-heading"
+        onClose={() => setActionVerseId(null)}
+        onClick={event => { if (event.target === event.currentTarget) closeAyahActions(); }}
+        className="fixed inset-x-0 bottom-0 top-auto mx-auto mt-auto w-full max-w-md overflow-visible border-0 bg-transparent p-0 text-[var(--q-text)] backdrop:bg-black/50"
+      >
+        {actionVerseId !== null && (() => {
+          const isCurrentAyah = activeSurahId === surah.id && activeVerseId === actionVerseId;
+          const isSaved = isVerseSaved(surah.id, actionVerseId);
+          const optionClass = 'min-h-11 rounded-xl border border-[var(--q-border)] bg-[var(--q-bg)] px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--q-accent)] disabled:opacity-45';
+          return (
+            <section className="rounded-t-3xl border border-[var(--q-border)] bg-[var(--q-card)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 id="ayah-actions-heading" className="text-lg font-bold">Ayah {actionVerseId}</h2>
+                <button type="button" onClick={closeAyahActions} className={optionClass}>Close</button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className={optionClass} onClick={() => handlePlayAudioClicked(actionVerseId)}>
+                  {isCurrentAyah && isPlaying ? 'Pause' : 'Play'}
+                </button>
+                <button type="button" className={optionClass} onClick={stopAudio} disabled={!isCurrentAyah}>Stop</button>
+                <button type="button" className={`${optionClass} col-span-2`} onClick={() => toggleSavedVerse(surah.id, actionVerseId)}>
+                  {isSaved ? 'Remove bookmark' : 'Save to bookmarks'}
+                </button>
+              </div>
+            </section>
+          );
+        })()}
+      </dialog>
 
       {/* Toast Notification for Download */}
       {toastMessage && (
