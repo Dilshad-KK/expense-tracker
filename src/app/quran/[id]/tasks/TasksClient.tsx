@@ -1,10 +1,11 @@
 'use client';
 
 import QuranBackButton from '@/components/quran/QuranBackButton';
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
 import Link from 'next/link';
 import { useQuran } from '../../QuranContext';
 import { parseTajweed } from '@/lib/tajweed';
+import { resetQuranScroll } from '@/lib/quran-scroll';
 
 interface Verse {
   id: number;
@@ -47,6 +48,8 @@ export default function TasksClient({ surah }: { surah: SurahData }) {
   } = useQuran();
 
   const [taskMode, setTaskMode] = useState<TaskMode | null>(null);
+  const tasksScrollRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { resetQuranScroll(tasksScrollRef.current); }, [surah.id, taskMode]);
   const [revealedWords, setRevealedWords] = useState<Set<string>>(new Set());
   const [revealedVerses, setRevealedVerses] = useState<Set<number>>(new Set());
   const [showLoopMenuFor, setShowLoopMenuFor] = useState<number | null>(null);
@@ -185,17 +188,21 @@ export default function TasksClient({ surah }: { surah: SurahData }) {
     });
   };
 
-  // Scroll to active verse automatically
+  const playbackKey = `${activeSurahId}:${activeVerseId}:${isPlaying}`;
+  const previousPlaybackKey = useRef(playbackKey);
   useEffect(() => {
+    if (previousPlaybackKey.current === playbackKey) return;
+    previousPlaybackKey.current = playbackKey;
     if (isPlaying && activeVerseId !== null && activeSurahId === surah.id) {
-      setTimeout(() => {
+      const timeout = window.setTimeout(() => {
         const el = document.getElementById(`verse-${activeVerseId}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }, 100);
+      return () => window.clearTimeout(timeout);
     }
-  }, [activeVerseId, activeSurahId, isPlaying, surah.id]);
+  }, [activeVerseId, activeSurahId, isPlaying, playbackKey, surah.id]);
 
   return (
     <div className={`w-full h-full min-h-0 overflow-hidden flex flex-col relative transition-colors duration-500 bg-[var(--q-bg)]`}>
@@ -213,13 +220,14 @@ export default function TasksClient({ surah }: { surah: SurahData }) {
           <div className={`flex p-1 rounded-full bg-[var(--q-card)]/50 border border-[var(--q-border)] shadow-inner`}>
             {[
               { id: 'translation', label: 'Translation', href: `/quran/${surah.id}` },
-              { id: 'quran', label: 'Mushaf', href: `/quran/${surah.id}` },
+              { id: 'quran', label: 'Mushaf', href: `/quran/${surah.id}?view=mushaf` },
               { id: 'tasks', label: 'Tasks' }
             ].map((mode) => (
               mode.href ? (
                 <Link
                   key={mode.id}
                   href={mode.href}
+                  scroll={false}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all duration-300 text-center text-[var(--q-accent)]/60 hover:text-[var(--q-text)] block flex items-center justify-center`}
                 >
                   {mode.label}
@@ -227,7 +235,10 @@ export default function TasksClient({ surah }: { surah: SurahData }) {
               ) : (
                 <button
                   key={mode.id}
-                  onClick={() => setTaskMode(null)}
+                  onClick={() => {
+                    if (taskMode === null) resetQuranScroll(tasksScrollRef.current);
+                    setTaskMode(null);
+                  }}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all duration-300 bg-[var(--q-accent-bold)] text-white shadow-md flex items-center justify-center`}
                 >
                   {mode.label}
@@ -239,7 +250,7 @@ export default function TasksClient({ surah }: { surah: SurahData }) {
       </header>
 
       {/* Main Content */}
-      <main className={`flex-1 overflow-y-auto px-4 py-4 pb-32`}>
+      <main ref={tasksScrollRef} className={`flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-32`}>
         {taskMode === null ? (
           <div className={`max-w-3xl w-full mx-auto mt-4`}>
              <h2 className="text-2xl font-bold text-[var(--q-text)] mb-6 text-center">Learning Tasks</h2>

@@ -9,6 +9,7 @@ import { motion } from 'framer-motion';
 import { getFullSurahAudioUrl } from '@/lib/quran-audio';
 import { useQuran } from '../QuranContext';
 import { surahNamesArabic } from '@/data/quran/arabicNames';
+import { resetQuranScroll } from '@/lib/quran-scroll';
 
 interface Verse {
   id: number;
@@ -29,7 +30,7 @@ type ReadingMode = 'translation' | 'quran' | 'audio';
 
 const toArabicNumeral = (n: number) => n.toString().replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d as any]);
 
-export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: SurahData, allSurahs?: any[] }) {
+export default function QuranReaderClient({ surah, allSurahs = [], initialMode = 'translation' }: { surah: SurahData, allSurahs?: any[], initialMode?: 'translation' | 'quran' }) {
   const {
     arabicFontSize,
     setArabicFontSize,
@@ -62,7 +63,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
     setLoopCount
   } = useQuran();
 
-  const [readingMode, setReadingMode] = useState<ReadingMode>('translation');
+  const [readingMode, setReadingMode] = useState<ReadingMode>(initialMode);
   const [revealedVerses, setRevealedVerses] = useState<Set<number>>(new Set());
   
   const [showLoopMenuFor, setShowLoopMenuFor] = useState<number | null>(null);
@@ -104,26 +105,15 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   };
 
   const [visibleVerseId, setVisibleVerseId] = useState(1);
-  const readingPositionRef = useRef(1);
-  useEffect(() => { readingPositionRef.current = visibleVerseId; }, [visibleVerseId]);
-
   const readerScrollRef = useRef<HTMLElement>(null);
   const viewKey = readingMode === 'quran' ? `quran:${mushafViewMode}` : readingMode;
-  const previousViewKey = useRef(viewKey);
+  const previousView = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    // The outer Quran layout stays mounted as routes change; reset it along with the reader.
-    if (window.location.hash) return;
-    const reader = readerScrollRef.current;
-    reader?.closest<HTMLElement>('[data-quran-scroll-container]')?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    reader?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [surah.id]);
-
-  useLayoutEffect(() => {
-    if (previousViewKey.current === viewKey) return;
-    previousViewKey.current = viewKey;
-    document.getElementById(`verse-${readingPositionRef.current}`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
+    const isEntry = previousView.current === null;
+    previousView.current = viewKey;
+    if (isEntry && /^#verse-\d+$/.test(window.location.hash)) return;
+    resetQuranScroll(readerScrollRef.current);
   }, [viewKey]);
 
   useEffect(() => {
@@ -133,7 +123,6 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
       const verseId = Number(match[1]);
       if (surah.verses.some(verse => verse.id === verseId)) {
         setVisibleVerseId(verseId);
-        readingPositionRef.current = verseId;
         document.getElementById(`verse-${verseId}`)?.scrollIntoView({ block: 'center' });
       }
     };
@@ -428,6 +417,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                 <Link
                   key={mode.id}
                   href={mode.href!}
+                  scroll={false}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all duration-300 text-center text-[var(--q-accent)]/60 hover:text-[var(--q-text)] block flex items-center justify-center`}
                 >
                   {mode.label}
@@ -435,7 +425,13 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
               ) : (
                 <button
                   key={mode.id}
-                  onClick={() => setReadingMode(mode.id as ReadingMode)}
+                  onClick={() => {
+                    const nextMode = mode.id as ReadingMode;
+                    if (nextMode === readingMode) resetQuranScroll(readerScrollRef.current);
+                    setCurrentPage(0);
+                    setVisibleVerseId(1);
+                    setReadingMode(nextMode);
+                  }}
                   aria-pressed={readingMode === mode.id}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all duration-300 ${
                     readingMode === mode.id
@@ -573,6 +569,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
             isMushafMode ? (
             <div 
               ref={mushafScrollRef}
+              data-quran-mushaf-scroll
               className={mushafViewMode === 'swipable'
                 ? "flex flex-1 min-h-0 overflow-x-auto snap-x snap-mandatory w-full"
                 : "max-w-3xl mx-auto w-full px-4"}

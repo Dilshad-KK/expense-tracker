@@ -46,8 +46,9 @@ async function getAllSurahs() {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-export default async function QuranReaderPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function QuranReaderPage({ params, searchParams }: { params: Promise<{ id: string }>, searchParams: Promise<{ view?: string | string[] }> }) {
+  const [{ id }, { view }] = await Promise.all([params, searchParams]);
+  const initialMode = view === 'mushaf' ? 'quran' : 'translation';
   const surah = await getSurah(id);
   const allSurahs = await getAllSurahs();
 
@@ -55,5 +56,5 @@ export default async function QuranReaderPage({ params }: { params: Promise<{ id
     notFound();
   }
 
-  return <QuranReaderClient key={surah.id} surah={surah} allSurahs={allSurahs} />;
+  return <QuranReaderClient key={`${surah.id}:${initialMode}`} surah={surah} allSurahs={allSurahs} initialMode={initialMode} />;
 }
