@@ -105,14 +105,30 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
   const readingPositionRef = useRef(1);
   useEffect(() => { readingPositionRef.current = visibleVerseId; }, [visibleVerseId]);
 
+  const readerScrollRef = useRef<HTMLElement>(null);
+  const viewKey = readingMode === 'quran' ? `quran:${mushafViewMode}` : readingMode;
+  const previousViewKey = useRef(viewKey);
+
   useLayoutEffect(() => {
+    // The outer Quran layout stays mounted as routes change; reset it along with the reader.
+    if (window.location.hash) return;
+    const reader = readerScrollRef.current;
+    reader?.closest<HTMLElement>('[data-quran-scroll-container]')?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    reader?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [surah.id]);
+
+  useLayoutEffect(() => {
+    if (previousViewKey.current === viewKey) return;
+    previousViewKey.current = viewKey;
     document.getElementById(`verse-${readingPositionRef.current}`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
-  }, [readingMode, mushafViewMode]);
+  }, [viewKey]);
 
   useEffect(() => {
     const scrollToHash = () => {
       const match = window.location.hash.match(/^#verse-(\d+)$/);
-      const verseId = match ? Number(match[1]) : 1;
+      if (!match) return;
+      const verseId = Number(match[1]);
       if (surah.verses.some(verse => verse.id === verseId)) {
         setVisibleVerseId(verseId);
         readingPositionRef.current = verseId;
@@ -189,8 +205,12 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
     }
   };
 
-  // Scroll to active verse automatically
+  // Follow playback changes, without jumping on entry if audio is already playing.
+  const playbackKey = `${activeSurahId}:${activeVerseId}:${isPlaying}`;
+  const previousPlaybackKey = useRef(playbackKey);
   useEffect(() => {
+    if (previousPlaybackKey.current === playbackKey) return;
+    previousPlaybackKey.current = playbackKey;
     if (isPlaying && activeVerseId !== null && activeSurahId === surah.id) {
       const timeout = setTimeout(() => {
         const el = document.getElementById(`verse-${activeVerseId}`);
@@ -200,7 +220,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
       }, 100);
       return () => clearTimeout(timeout);
     }
-  }, [activeVerseId, activeSurahId, isPlaying, surah.id]);
+  }, [activeVerseId, activeSurahId, isPlaying, playbackKey, surah.id]);
   
   const isMushafMode = readingMode === 'quran';
   const isAudioMode = readingMode === 'audio';
@@ -352,7 +372,7 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
       </header>
 
       {/* Main Content */}
-      <main className={`flex-1 min-h-0 flex flex-col w-full relative ${isMushafMode && mushafViewMode === 'swipable' ? 'overflow-hidden' : 'overflow-y-auto px-4 py-4 pb-6'}`}>
+      <main ref={readerScrollRef} className={`flex-1 min-h-0 flex flex-col w-full relative ${isMushafMode && mushafViewMode === 'swipable' ? 'overflow-hidden' : 'overflow-y-auto px-4 py-4 pb-6'}`}>
         <div className={`max-w-7xl w-full mx-auto ${isMushafMode && mushafViewMode === 'swipable' ? 'flex-1 flex flex-col min-h-0' : 'w-full'}`}>
           
           {isAudioMode && (

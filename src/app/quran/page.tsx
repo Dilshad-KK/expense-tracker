@@ -55,7 +55,8 @@ export default async function QuranIndexPage() {
         <div className="bg-[var(--q-card)]/40 rounded-3xl overflow-hidden border border-[var(--q-border)] divide-y divide-white/5">
           {surahs.map((surah) => (
             <Link 
-              href={`/quran/${surah.id}`} 
+              href={`/quran/${surah.id}`}
+              scroll={false}
               key={surah.id}
               className="flex items-center justify-between p-4 hover:bg-[var(--q-border)] transition-colors group"
             >
