@@ -1,7 +1,8 @@
 'use client';
 
 import QuranBackButton from '@/components/quran/QuranBackButton';
-import { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
+import { useState, useRef, useEffect, useMemo, useLayoutEffect, useCallback } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import Link from 'next/link';
 import { Play, Pause, Download, AlertTriangle, Bookmark } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -31,6 +32,7 @@ const toArabicNumeral = (n: number) => n.toString().replace(/\d/g, d => '٠١٢�
 export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: SurahData, allSurahs?: any[] }) {
   const {
     arabicFontSize,
+    setArabicFontSize,
     translationFontSize,
     reciter,
     playbackSpeed,
@@ -245,6 +247,85 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
 
   // Reference to the scrollable mushaf container
   const mushafScrollRef = useRef<HTMLDivElement>(null);
+  const fontSizeRef = useRef(arabicFontSize);
+  const pinchingRef = useRef(false);
+  const holdRef = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+
+  useLayoutEffect(() => { fontSizeRef.current = arabicFontSize; }, [arabicFontSize]);
+
+  const cancelVerseHold = useCallback(() => {
+    if (holdRef.current) window.clearTimeout(holdRef.current.timer);
+    holdRef.current = null;
+  }, []);
+
+  const startVerseHold = (event: ReactPointerEvent<HTMLElement>, verseId: number) => {
+    if (!event.isPrimary || event.button !== 0 || pinchingRef.current) return;
+    cancelVerseHold();
+    holdRef.current = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      timer: window.setTimeout(() => {
+        holdRef.current = null;
+        handlePlayAudioClicked(verseId);
+      }, 500),
+    };
+  };
+
+  const trackVerseHold = (event: ReactPointerEvent<HTMLElement>) => {
+    const hold = holdRef.current;
+    if (hold && hold.id === event.pointerId &&
+        Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancelVerseHold();
+  };
+
+  useEffect(() => {
+    const surface = mushafScrollRef.current;
+    if (!isMushafMode || !surface) return;
+    const distance = (touches: TouchList) =>
+      Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    let pinch: { distance: number; startSize: number; size: number } | null = null;
+
+    const startPinch = (event: TouchEvent) => {
+      if (event.touches.length < 2) return;
+      cancelVerseHold();
+      pinchingRef.current = true;
+      const separation = distance(event.touches);
+      if (event.touches.length === 2 && !pinch && separation > 0) {
+        const size = fontSizeRef.current;
+        pinch = { distance: separation, startSize: size, size };
+      }
+    };
+
+    const movePinch = (event: TouchEvent) => {
+      if (!pinchingRef.current || event.touches.length < 2) return;
+      if (event.cancelable) event.preventDefault();
+      if (!pinch || event.touches.length !== 2) return;
+      pinch.size = Math.min(64, Math.max(20, Math.round(pinch.startSize * distance(event.touches) / pinch.distance)));
+      surface.style.setProperty('--mushaf-font-size', `${pinch.size}px`);
+    };
+
+    const endPinch = (event: TouchEvent) => {
+      if (pinch && (event.touches.length < 2 || event.type === 'touchcancel')) {
+        const size = event.type === 'touchcancel' ? pinch.startSize : pinch.size;
+        pinch = null;
+        surface.style.setProperty('--mushaf-font-size', `${size}px`);
+        fontSizeRef.current = size;
+        setArabicFontSize(size);
+      }
+      if (event.touches.length === 0) pinchingRef.current = false;
+    };
+
+    surface.addEventListener('touchstart', startPinch, { passive: true });
+    surface.addEventListener('touchmove', movePinch, { passive: false });
+    surface.addEventListener('touchend', endPinch);
+    surface.addEventListener('touchcancel', endPinch);
+    return () => {
+      cancelVerseHold();
+      pinchingRef.current = false;
+      surface.removeEventListener('touchstart', startPinch);
+      surface.removeEventListener('touchmove', movePinch);
+      surface.removeEventListener('touchend', endPinch);
+      surface.removeEventListener('touchcancel', endPinch);
+    };
+  }, [isMushafMode, setArabicFontSize, cancelVerseHold]);
 
   // Scroll to a page by index
   const goToPageIndex = (index: number) => {
@@ -495,8 +576,9 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
               className={mushafViewMode === 'swipable'
                 ? "flex flex-1 min-h-0 overflow-x-auto snap-x snap-mandatory w-full"
                 : "max-w-3xl mx-auto w-full px-4"}
-              style={mushafViewMode === 'swipable' ? { scrollbarWidth: 'none', msOverflowStyle: 'none' } : {}}
+              style={{ '--mushaf-font-size': `${arabicFontSize}px`, touchAction: 'pan-x pan-y', ...(mushafViewMode === 'swipable' ? { scrollbarWidth: 'none' } : {}) } as CSSProperties}
               dir={mushafViewMode === 'swipable' ? "rtl" : undefined}
+              onScrollCapture={cancelVerseHold}
             >
               {pages.map((pageData, index) => (
                 <div 
@@ -526,26 +608,39 @@ export default function QuranReaderClient({ surah, allSurahs = [] }: { surah: Su
                          <span 
                             id={`verse-${verse.id}`}
                             key={verse.id}
-                            className={`inline transition-all cursor-pointer leading-loose ${isActive ? 'text-[var(--q-accent)] bg-[var(--q-card-hover)]/40 rounded-lg px-1' : 'text-[var(--q-text)] hover:text-[var(--q-accent)]'}`}
-                            onClick={() => handlePlayAudioClicked(verse.id)}
+                            role="button"
+                            tabIndex={0}
+                            className={`inline cursor-pointer select-none leading-loose [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--q-accent)] ${isActive ? 'text-[var(--q-accent)] bg-[var(--q-card-hover)]/40 rounded-lg px-1' : 'text-[var(--q-text)]'}`}
+                            onPointerDown={event => startVerseHold(event, verse.id)}
+                            onPointerMove={trackVerseHold}
+                            onPointerUp={cancelVerseHold}
+                            onPointerCancel={cancelVerseHold}
+                            onPointerLeave={cancelVerseHold}
+                            onContextMenu={event => event.preventDefault()}
+                            onClick={event => { if (event.detail === 0 && !pinchingRef.current) handlePlayAudioClicked(verse.id); }}
+                            onKeyDown={event => {
+                              if (event.key !== 'Enter' && event.key !== ' ') return;
+                              event.preventDefault();
+                              if (!event.repeat) handlePlayAudioClicked(verse.id);
+                            }}
                          >
                             <span
                               className="font-arabic"
                               style={{ 
                                 fontFamily: arabicFont === 'Amiri' ? 'var(--font-arabic), "Amiri", serif' : '"Scheherazade New", serif',
-                                fontSize: `${arabicFontSize}px`,
+                                fontSize: 'var(--mushaf-font-size)',
                                 lineHeight: mushafViewMode === 'swipable' ? '2.1' : '2.5',
                                 wordSpacing: '0.15em'
                               }}
                             >
                                {verse.arabic}
                             </span>
-                            <span className="inline-flex items-center justify-center mx-2 text-[var(--q-accent)] relative align-middle" style={{ width: Math.max(30, arabicFontSize * 1.2) + 'px', height: Math.max(30, arabicFontSize * 1.2) + 'px' }}>
+                            <span className="inline-flex items-center justify-center mx-2 text-[var(--q-accent)] relative align-middle" style={{ width: 'max(30px, calc(var(--mushaf-font-size) * 1.2))', height: 'max(30px, calc(var(--mushaf-font-size) * 1.2))' }}>
                               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="4">
                                 <circle cx="50" cy="50" r="45" stroke="currentColor" strokeWidth="2" strokeDasharray="4 2" />
                                 <circle cx="50" cy="50" r="38" stroke="currentColor" strokeWidth="1" />
                               </svg>
-                              <span style={{ fontSize: `${Math.max(10, arabicFontSize * 0.4)}px` }} className="font-bold translate-y-[2px]">{toArabicNumeral(verse.id)}</span>
+                              <span style={{ fontSize: 'max(10px, calc(var(--mushaf-font-size) * 0.4))' }} className="font-bold translate-y-[2px]">{toArabicNumeral(verse.id)}</span>
                             </span>
                             {' '}
                          </span>
