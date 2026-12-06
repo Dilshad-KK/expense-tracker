@@ -68,6 +68,7 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
   
   const [showLoopMenuFor, setShowLoopMenuFor] = useState<number | null>(null);
   const [actionVerseId, setActionVerseId] = useState<number | null>(null);
+  const [showAyahMeaning, setShowAyahMeaning] = useState(false);
   const ayahActionsRef = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -78,6 +79,7 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
   const closeAyahActions = () => {
     ayahActionsRef.current?.close();
     setActionVerseId(null);
+    setShowAyahMeaning(false);
   };
 
   // Audio Mode States
@@ -857,16 +859,17 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
       <dialog
         ref={ayahActionsRef}
         aria-labelledby="ayah-actions-heading"
-        onClose={() => setActionVerseId(null)}
+        onClose={() => { setActionVerseId(null); setShowAyahMeaning(false); }}
         onClick={event => { if (event.target === event.currentTarget) closeAyahActions(); }}
         className="fixed inset-x-0 bottom-0 top-auto mx-auto mt-auto w-full max-w-md overflow-visible border-0 bg-transparent p-0 text-[var(--q-text)] backdrop:bg-black/50"
       >
         {actionVerseId !== null && (() => {
           const isCurrentAyah = activeSurahId === surah.id && activeVerseId === actionVerseId;
           const isSaved = isVerseSaved(surah.id, actionVerseId);
+          const meaning = surah.verses.find(verse => verse.id === actionVerseId)?.malayalam?.trim();
           const optionClass = 'min-h-11 rounded-xl border border-[var(--q-border)] bg-[var(--q-bg)] px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--q-accent)] disabled:opacity-45';
           return (
-            <section className="rounded-t-3xl border border-[var(--q-border)] bg-[var(--q-card)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <section className="max-h-[80dvh] overflow-y-auto overscroll-contain rounded-t-3xl border border-[var(--q-border)] bg-[var(--q-card)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 id="ayah-actions-heading" className="text-lg font-bold">Ayah {actionVerseId}</h2>
                 <button type="button" onClick={closeAyahActions} className={optionClass}>Close</button>
@@ -879,6 +882,18 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
                 <button type="button" className={`${optionClass} col-span-2`} onClick={() => toggleSavedVerse(surah.id, actionVerseId, 'mushaf')}>
                   {isSaved ? 'Remove bookmark' : 'Save to bookmarks'}
                 </button>
+                <button type="button" className={`${optionClass} col-span-2`} aria-expanded={showAyahMeaning}
+                  aria-controls="ayah-meaning" onClick={() => setShowAyahMeaning(!showAyahMeaning)}>
+                  {showAyahMeaning ? 'Hide meaning' : 'Show meaning'}
+                </button>
+              </div>
+              <div id="ayah-meaning" hidden={!showAyahMeaning} className="mt-4 rounded-xl border border-[var(--q-border)] p-4">
+                <h3 className="mb-2 text-sm font-semibold text-[var(--q-accent)]">Malayalam meaning</h3>
+                {meaning ? (
+                  <p lang="ml" className="leading-relaxed text-[var(--q-text)]" style={{ fontSize: translationFontSize }}>{meaning}</p>
+                ) : (
+                  <p className="text-sm text-[var(--q-text-muted)]">No Malayalam translation is available for this ayah.</p>
+                )}
               </div>
             </section>
           );
