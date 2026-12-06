@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link'
 import { CiReceipt } from "react-icons/ci";
 import { PiBankLight } from "react-icons/pi";
-import { HiOutlineEnvelope, HiOutlineChatBubbleBottomCenter, HiOutlineCreditCard, HiOutlineBookOpen } from "react-icons/hi2";
+import { HiOutlineEnvelope, HiOutlineChatBubbleBottomCenter, HiOutlineCreditCard, HiOutlineBookOpen, HiOutlineMoon } from "react-icons/hi2";
 import { IoIosFemale } from "react-icons/io";
 
 const Categories = () => {
@@ -56,6 +56,11 @@ const Categories = () => {
             label: "QURAN",
             href: "/quran",
             icon: <HiOutlineBookOpen className='text-[26px] text-emerald-400' />
+        },
+        {
+            label: "MAKEUP FASTS",
+            href: "/makeup-fasts",
+            icon: <HiOutlineMoon className='text-[26px] text-emerald-400' />
         }
     ];
 
