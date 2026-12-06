@@ -3,7 +3,7 @@
 import QuranBackButton from '@/components/quran/QuranBackButton';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Bookmark, Play } from 'lucide-react';
+import { Bookmark, Play, Trash2 } from 'lucide-react';
 import { useQuran } from '../QuranContext';
 import { getVersesData } from '@/src/app/actions/quran';
 
@@ -12,7 +12,7 @@ type VerseDetails = Awaited<ReturnType<typeof getVersesData>>[number];
 const verseKey = (surahId: number, verseId: number) => `${surahId}:${verseId}`;
 
 export default function CollectionsClient({ allSurahs }: { allSurahs: SurahSummary[] }) {
-  const { savedVerses, toggleSavedVerse, arabicFont, arabicFontSize, translationFontSize, playVerse } = useQuran();
+  const { savedVerses, removeSavedVerse, arabicFont, arabicFontSize, translationFontSize, playVerse } = useQuran();
   const [verseData, setVerseData] = useState<VerseDetails[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -74,8 +74,8 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: SurahSumma
             <div className="space-y-6">
               {bookmarks.map(verse => (
                 <div key={`${verse.surahId}-${verse.verseId}`} className="bg-gradient-to-br from-[var(--q-card)] to-[var(--q-bg)] rounded-3xl p-5 shadow-lg border border-[var(--q-border)] relative group">
-                  <div className="flex items-center justify-between mb-4">
-                    <Link href={`/quran/${verse.surahId}#verse-${verse.verseId}`} className="bg-[var(--q-border)] hover:bg-white/20 transition-colors px-3 py-1.5 rounded-full text-xs font-bold text-[var(--q-accent)] flex items-center gap-2">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <Link href={`/quran/${verse.surahId}${verse.source === 'mushaf' ? '?view=mushaf' : ''}#verse-${verse.verseId}`} className="bg-[var(--q-border)] hover:bg-white/20 transition-colors px-3 py-1.5 rounded-full text-xs font-bold text-[var(--q-accent)] flex items-center gap-2">
                       {verse.surahName} {verse.surahId}:{verse.verseId}
                     </Link>
                     <div className="flex gap-2">
@@ -88,10 +88,11 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: SurahSumma
                       </button>
                       <button 
                         aria-label={`Remove bookmark for ayah ${verse.surahId}:${verse.verseId}`}
-                        onClick={() => toggleSavedVerse(verse.surahId, verse.verseId)}
-                        className="p-2 text-[#d97706] hover:text-[var(--q-text)] hover:bg-red-500 rounded-full transition-colors"
+                        type="button"
+                        onClick={() => removeSavedVerse(verse.surahId, verse.verseId)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-[var(--q-text)] hover:bg-[var(--q-card-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--q-accent)]"
                       >
-                        <Bookmark className="w-4 h-4" fill="currentColor" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove
                       </button>
                     </div>
                   </div>
@@ -111,12 +112,16 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: SurahSumma
                     </p>
                   </div>
                   
-                  <p 
-                    className="text-[var(--q-text-muted)] leading-relaxed font-medium"
-                    style={{ fontSize: `${Math.min(translationFontSize, 18)}px` }}
-                  >
-                    {verse.malayalam}
-                  </p>
+                  {verse.malayalam && (verse.source === 'translation' ? (
+                    <p className="font-medium leading-relaxed text-[var(--q-text-muted)]" style={{ fontSize: `${Math.min(translationFontSize, 18)}px` }}>
+                      {verse.malayalam}
+                    </p>
+                  ) : !verse.source ? (
+                    <details className="text-[var(--q-text-muted)]">
+                      <summary className="cursor-pointer text-sm">Show translation</summary>
+                      <p className="mt-2 leading-relaxed" style={{ fontSize: `${Math.min(translationFontSize, 18)}px` }}>{verse.malayalam}</p>
+                    </details>
+                  ) : null)}
                   </> : <p className="text-sm text-[var(--q-text-muted)]">{loading ? 'Loading verse text…' : 'Open the bookmark to read the verse.'}</p>}
                 </div>
               ))}

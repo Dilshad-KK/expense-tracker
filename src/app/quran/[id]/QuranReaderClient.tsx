@@ -876,7 +876,7 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
                   {isCurrentAyah && isPlaying ? 'Pause' : 'Play'}
                 </button>
                 <button type="button" className={optionClass} onClick={stopAudio} disabled={!isCurrentAyah}>Stop</button>
-                <button type="button" className={`${optionClass} col-span-2`} onClick={() => toggleSavedVerse(surah.id, actionVerseId)}>
+                <button type="button" className={`${optionClass} col-span-2`} onClick={() => toggleSavedVerse(surah.id, actionVerseId, 'mushaf')}>
                   {isSaved ? 'Remove bookmark' : 'Save to bookmarks'}
                 </button>
               </div>

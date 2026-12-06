@@ -11,6 +11,11 @@ interface LastRead {
   verseId: number;
 }
 
+type BookmarkSource = 'mushaf' | 'translation';
+type SavedVerse = { surahId: number; verseId: number; timestamp: number; source?: BookmarkSource };
+const matchesBookmark = (surahId: number, verseId: number) =>
+  (verse: SavedVerse) => verse.surahId === surahId && verse.verseId === verseId;
+
 interface QuranContextType {
   // Settings
   appTheme: 'system' | 'light' | 'dark' | 'sepia' | 'midnight';
@@ -45,8 +50,9 @@ interface QuranContextType {
   setLastRead: (v: LastRead) => void;
 
   // Saved Verses (Bookmarks)
-  savedVerses: { surahId: number, verseId: number, timestamp: number }[];
-  toggleSavedVerse: (surahId: number, verseId: number) => void;
+  savedVerses: SavedVerse[];
+  toggleSavedVerse: (surahId: number, verseId: number, source?: BookmarkSource) => void;
+  removeSavedVerse: (surahId: number, verseId: number) => void;
   isVerseSaved: (surahId: number, verseId: number) => boolean;
 
   // Global Audio State
@@ -89,7 +95,7 @@ export function QuranProvider({ children }: { children: ReactNode }) {
   const [showWordByWord, setShowWordByWord] = useState(false);
   const [reciter, setReciter] = useState('Alafasy_128kbps');
   const [lastRead, setLastReadState] = useState<LastRead | null>(null);
-  const [savedVerses, setSavedVerses] = useState<{ surahId: number, verseId: number, timestamp: number }[]>([]);
+  const [savedVerses, setSavedVerses] = useState<SavedVerse[]>([]);
   
   // Learning State
   const [memorizationProgress, setMemorizationProgress] = useState<Record<number, Record<number, 'learning' | 'memorized'>>>({});
@@ -190,20 +196,20 @@ export function QuranProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const toggleSavedVerse = (surahId: number, verseId: number) => {
-    setSavedVerses(prev => {
-      const exists = prev.some(v => v.surahId === surahId && v.verseId === verseId);
-      if (exists) {
-        return prev.filter(v => !(v.surahId === surahId && v.verseId === verseId));
-      } else {
-        return [...prev, { surahId, verseId, timestamp: Date.now() }];
-      }
-    });
+  const toggleSavedVerse = (surahId: number, verseId: number, source: BookmarkSource = 'translation') => {
+    const matches = matchesBookmark(surahId, verseId);
+    setSavedVerses(prev => prev.some(matches)
+      ? prev.filter(verse => !matches(verse))
+      : [...prev, { surahId, verseId, timestamp: Date.now(), source }]);
   };
 
-  const isVerseSaved = (surahId: number, verseId: number) => {
-    return savedVerses.some(v => v.surahId === surahId && v.verseId === verseId);
+  const removeSavedVerse = (surahId: number, verseId: number) => {
+    const matches = matchesBookmark(surahId, verseId);
+    setSavedVerses(prev => prev.some(matches) ? prev.filter(verse => !matches(verse)) : prev);
   };
+
+  const isVerseSaved = (surahId: number, verseId: number) =>
+    savedVerses.some(matchesBookmark(surahId, verseId));
 
   // Audio Actions
   const playVerse = (surahId: number, verseId: number, totalVerses: number, isContinuous: boolean = false) => {
@@ -298,7 +304,7 @@ export function QuranProvider({ children }: { children: ReactNode }) {
       memorizationProgress, setVerseProgress,
 
       lastRead, setLastRead: setLastReadState,
-      savedVerses, toggleSavedVerse, isVerseSaved,
+      savedVerses, toggleSavedVerse, removeSavedVerse, isVerseSaved,
       
       audioRef,
       isPlaying, setIsPlaying,
