@@ -1,7 +1,6 @@
 'use server';
 
-import fs from 'fs';
-import path from 'path';
+type ChapterFile = { englishName: string; verses: { id: number; arabic: string; malayalam: string }[] };
 
 export async function getVersesData(verses: { surahId: number, verseId: number }[]) {
   const result = [];
@@ -20,21 +19,20 @@ export async function getVersesData(verses: { surahId: number, verseId: number }
   }, {} as Record<number, number[]>);
 
   for (const [surahId, verseIds] of Object.entries(grouped)) {
-    const filePath = path.join(process.cwd(), 'data', 'quran', `${surahId}.json`);
-    if (fs.existsSync(filePath)) {
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    try {
+      // Bundle these files with the server action instead of depending on runtime file tracing.
+      const { default: data } = await import(`../../../data/quran/${surahId}.json`) as { default: ChapterFile };
+      const indexed = new Map(data.verses.map(verse => [verse.id, verse]));
       for (const verseId of verseIds) {
-        const verseData = data.verses.find((v: any) => v.id === verseId);
-        if (verseData) {
-          result.push({
-            surahId: parseInt(surahId),
-            surahName: data.englishName,
-            verseId,
-            arabic: verseData.arabic,
-            malayalam: verseData.malayalam
-          });
+        const verse = indexed.get(verseId);
+        if (verse) {
+          result.push({ surahId: Number(surahId), surahName: data.englishName, verseId,
+            arabic: verse.arabic, malayalam: verse.malayalam });
         }
       }
+    } catch (error) {
+      // A missing chapter must not prevent other saved verses from loading.
+      console.error(`Could not load Quran chapter ${surahId}`, error);
     }
   }
 

@@ -7,39 +7,42 @@ import { Bookmark, Play } from 'lucide-react';
 import { useQuran } from '../QuranContext';
 import { getVersesData } from '@/src/app/actions/quran';
 
-export default function CollectionsClient({ allSurahs }: { allSurahs: any[] }) {
+type SurahSummary = { id: number; name?: string; englishName: string; versesCount: number };
+type VerseDetails = Awaited<ReturnType<typeof getVersesData>>[number];
+const verseKey = (surahId: number, verseId: number) => `${surahId}:${verseId}`;
+
+export default function CollectionsClient({ allSurahs }: { allSurahs: SurahSummary[] }) {
   const { savedVerses, toggleSavedVerse, arabicFont, arabicFontSize, translationFontSize, playVerse } = useQuran();
-  const [verseData, setVerseData] = useState<any[]>([]);
+  const [verseData, setVerseData] = useState<VerseDetails[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    const references = savedVerses.map(({ surahId, verseId }) => ({ surahId, verseId }));
     async function loadData() {
       try {
-      if (savedVerses.length > 0) {
-        const data = await getVersesData(savedVerses);
-        // Sort by timestamp descending
-        const sortedData = data.sort((a, b) => {
-          const aSave = savedVerses.find(v => v.surahId === a.surahId && v.verseId === a.verseId);
-          const bSave = savedVerses.find(v => v.surahId === b.surahId && v.verseId === b.verseId);
-          return (bSave?.timestamp || 0) - (aSave?.timestamp || 0);
-        });
-        if (!cancelled) setVerseData(sortedData);
-      } else {
-        if (!cancelled) setVerseData([]);
-      }
+        const data = references.length ? await getVersesData(references) : [];
+        if (!cancelled) setVerseData(data);
       } catch {
-        if (!cancelled) setError("Could not load your bookmarks. Please try again.");
+        // A bookmark is still usable when its text cannot be fetched.
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
-    setError(null);
-    loadData();
+    void loadData();
     return () => { cancelled = true; };
   }, [savedVerses]);
+
+  const details = new Map(verseData.map(verse => [verseKey(verse.surahId, verse.verseId), verse]));
+  const surahs = new Map(allSurahs.map(surah => [surah.id, surah]));
+  const bookmarks = [...savedVerses].sort((a, b) => b.timestamp - a.timestamp).map(bookmark => {
+    const { surahId, verseId } = bookmark;
+    const text = details.get(verseKey(surahId, verseId));
+    const surah = surahs.get(surahId);
+    return { ...bookmark, surahName: text?.surahName ?? surah?.name ?? surah?.englishName ?? 'Surah',
+      versesCount: surah?.versesCount ?? verseId, arabic: text?.arabic, malayalam: text?.malayalam };
+  });
 
   return (
     <div className="w-full min-h-[100dvh] flex flex-col bg-[var(--q-bg)] text-[var(--q-text)]">
@@ -54,11 +57,11 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: any[] }) {
 
       <main className="flex-1 overflow-y-auto px-4 py-6 pb-32">
         <div className="max-w-3xl mx-auto space-y-6">
-          {error ? <p role="alert">{error}</p> : loading ? (
+          {loading && bookmarks.length === 0 ? (
             <div className="flex justify-center py-12">
               <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
             </div>
-          ) : verseData.length === 0 ? (
+          ) : bookmarks.length === 0 ? (
             <div className="text-center py-20 flex flex-col items-center justify-center opacity-70">
               <Bookmark className="w-16 h-16 mb-4 text-[var(--q-accent)]" strokeWidth={1} />
               <h2 className="text-xl font-bold mb-2">No bookmarks saved yet</h2>
@@ -69,7 +72,7 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: any[] }) {
             </div>
           ) : (
             <div className="space-y-6">
-              {verseData.map((verse, idx) => (
+              {bookmarks.map(verse => (
                 <div key={`${verse.surahId}-${verse.verseId}`} className="bg-gradient-to-br from-[var(--q-card)] to-[var(--q-bg)] rounded-3xl p-5 shadow-lg border border-[var(--q-border)] relative group">
                   <div className="flex items-center justify-between mb-4">
                     <Link href={`/quran/${verse.surahId}#verse-${verse.verseId}`} className="bg-[var(--q-border)] hover:bg-white/20 transition-colors px-3 py-1.5 rounded-full text-xs font-bold text-[var(--q-accent)] flex items-center gap-2">
@@ -77,12 +80,14 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: any[] }) {
                     </Link>
                     <div className="flex gap-2">
                       <button 
-                        onClick={() => playVerse(verse.surahId, verse.verseId, allSurahs.find(surah => surah.id === verse.surahId)?.versesCount ?? verse.verseId)}
+                        aria-label={`Play ayah ${verse.surahId}:${verse.verseId}`}
+                        onClick={() => playVerse(verse.surahId, verse.verseId, verse.versesCount)}
                         className="p-2 text-[var(--q-accent)] hover:text-[var(--q-text)] hover:bg-[var(--q-accent-bold)] rounded-full transition-colors"
                       >
                         <Play className="w-4 h-4" />
                       </button>
                       <button 
+                        aria-label={`Remove bookmark for ayah ${verse.surahId}:${verse.verseId}`}
                         onClick={() => toggleSavedVerse(verse.surahId, verse.verseId)}
                         className="p-2 text-[#d97706] hover:text-[var(--q-text)] hover:bg-red-500 rounded-full transition-colors"
                       >
@@ -91,6 +96,7 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: any[] }) {
                     </div>
                   </div>
                   
+                  {verse.arabic ? <>
                   <div className="text-right mb-4">
                     <p 
                       className="leading-loose font-arabic text-[var(--q-text)]" 
@@ -111,6 +117,7 @@ export default function CollectionsClient({ allSurahs }: { allSurahs: any[] }) {
                   >
                     {verse.malayalam}
                   </p>
+                  </> : <p className="text-sm text-[var(--q-text-muted)]">{loading ? 'Loading verse text…' : 'Open the bookmark to read the verse.'}</p>}
                 </div>
               ))}
             </div>

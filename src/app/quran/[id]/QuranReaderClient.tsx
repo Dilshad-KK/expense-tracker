@@ -273,6 +273,10 @@ export default function QuranReaderClient({ surah, allSurahs = [], initialMode =
     cancelVerseHold();
     if (pinchingRef.current || event.timeStamp - hold.startedAt < 500 ||
         Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) return;
+    // Haptics are optional; always open the menu, including on iPhone web.
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+      try { navigator.vibrate?.(18); } catch { /* Haptics may be disabled by the browser. */ }
+    }
     // Open after release so the same touch cannot hit a dialog action.
     setActionVerseId(hold.verseId);
   };
